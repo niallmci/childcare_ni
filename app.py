@@ -1,42 +1,38 @@
 import json
+import os
 from pathlib import Path
 
-import streamlit as st
 import pandas as pd
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
+import requests
+import streamlit as st
 
 
-st.set_page_config(
-    page_title="Childcare NI — Financial Profile",
-    page_icon="\U0001f4ca",
-    layout="wide",
-)
+st.set_page_config(page_title="Childcare NI — Financial Story", page_icon="📊", layout="wide")
 
-# --- Load static data ---
 DATA_PATH = Path(__file__).parent / "data" / "wee_care.json"
+MODEL = os.getenv("NARRATIVE_MODEL", "gpt-4o-mini")
+
+MONTH_NAMES = {
+    "01": "Jan",
+    "02": "Feb",
+    "03": "Mar",
+    "04": "Apr",
+    "05": "May",
+    "06": "Jun",
+    "07": "Jul",
+    "08": "Aug",
+    "09": "Sep",
+    "10": "Oct",
+    "11": "Nov",
+    "12": "Dec",
+}
 
 
 @st.cache_data
 def load_data():
-    with open(DATA_PATH) as f:
+    with open(DATA_PATH, encoding="utf-8") as f:
         return json.load(f)
-
-
-raw = load_data()
-profile = raw["profile"]
-officers = raw["officers"]
-psc = raw["psc"]
-financials = raw["financials"]
-
-FULL_YEARS = sorted(yr for yr in financials if financials[yr].get("turnover"))
-ALL_YEARS = sorted(financials.keys())
-
-# Readable year labels: "2025-04-30" → "Apr 2025"
-MONTH_NAMES = {
-    "01": "Jan", "02": "Feb", "03": "Mar", "04": "Apr", "05": "May", "06": "Jun",
-    "07": "Jul", "08": "Aug", "09": "Sep", "10": "Oct", "11": "Nov", "12": "Dec",
-}
 
 
 def year_label(iso_date):
@@ -44,432 +40,495 @@ def year_label(iso_date):
     return f"{MONTH_NAMES.get(parts[1], parts[1])} {parts[0]}"
 
 
+def fmt_money(val):
+    if val is None:
+        return "N/A"
+    if abs(val) >= 1_000_000:
+        return f"£{val / 1_000_000:.1f}M"
+    if abs(val) >= 1_000:
+        return f"£{val / 1_000:.0f}K"
+    return f"£{val:,.0f}"
+
+
+def pct_change(curr, prev):
+    if curr is None or prev in (None, 0):
+        return None
+    return (curr - prev) / prev * 100
+
+
+def safe_pct(num, den):
+    if num is None or den in (None, 0):
+        return None
+    return num / den * 100
+
+
+@st.cache_data(ttl=3600)
+def generate_llm_story(payload):
+    api_key = st.secrets.get("OPENAI_API_KEY", os.getenv("OPENAI_API_KEY", ""))
+    if not api_key:
+        return None
+
+    prompt = (
+        "You are writing a neutral, plain-English financial summary for members of the public in Northern Ireland. "
+        "Keep language simple (age 14+ reading level). Avoid jargon. Avoid accusations. "
+        "If you mention dividends, explain they are money paid to owners/shareholders. "
+        "If trends seem counterintuitive (for example profit up but profit per pound down), add a short plain-language explanation. "
+        "Let numbers lead. Return strict JSON with keys: headline (string), bullets (array of 3 short strings), caution (string)."
+    )
+
+    response = requests.post(
+        "https://api.openai.com/v1/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        json={
+            "model": MODEL,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": prompt},
+                {"role": "user", "content": json.dumps(payload)},
+            ],
+            "temperature": 0.2,
+        },
+        timeout=20,
+    )
+    response.raise_for_status()
+    text = response.json()["choices"][0]["message"]["content"]
+    return json.loads(text)
+
+
+raw = load_data()
+profile = raw.get("profile", {})
+officers = raw.get("officers", {})
+psc = raw.get("psc", {})
+financials = raw.get("financials", {})
+
+FULL_YEARS = sorted(yr for yr in financials if financials[yr].get("turnover"))
+ALL_YEARS = sorted(financials.keys())
 FULL_LABELS = [year_label(y) for y in FULL_YEARS]
-ALL_LABELS = [year_label(y) for y in ALL_YEARS]
+
+if len(FULL_YEARS) < 2:
+    st.error("Not enough full-year turnover data to build the story.")
+    st.stop()
 
 
 def get(year, field, default=0):
     return financials.get(year, {}).get(field, default)
 
 
-# ── Palette ──
-BLUE = "#3b82f6"
-SLATE = "#64748b"
-EMERALD = "#10b981"
-AMBER = "#f59e0b"
-ROSE = "#f43f5e"
-VIOLET = "#8b5cf6"
-STONE = "#a8a29e"
-CYAN = "#06b6d4"
-
-
-# ─────────────────────────────────────────────
-# HEADER
-# ─────────────────────────────────────────────
-company_name = profile.get("company_name", "")
-company_number = profile.get("company_number", "")
-
-st.markdown(
-    f"<h2 style='margin-bottom:0;'>{company_name}</h2>"
-    f"<span style='color:#888;'>Company No. {company_number} &middot; "
-    f"SIC {', '.join(profile.get('sic_codes', []))} &middot; "
-    f"Incorporated {profile.get('date_of_creation', 'N/A')}</span>",
-    unsafe_allow_html=True,
-)
-st.markdown("")
-
-# ─────────────────────────────────────────────
-# KEY FIGURES — latest year
-# ─────────────────────────────────────────────
 latest = FULL_YEARS[-1]
 prev = FULL_YEARS[-2]
 
-turnover_chg = (get(latest, "turnover") - get(prev, "turnover")) / get(prev, "turnover") * 100
-profit_chg = (get(latest, "net_profit") - get(prev, "net_profit")) / get(prev, "net_profit") * 100
-staff_chg = (get(latest, "staff_costs") - get(prev, "staff_costs")) / get(prev, "staff_costs") * 100
+company_name = profile.get("company_name", "")
+company_number = profile.get("company_number", "")
 
-cols = st.columns(6)
-with cols[0]:
-    st.metric("Revenue", f"\u00a3{get(latest,'turnover')/1e6:.1f}M", f"{turnover_chg:+.0f}%")
-with cols[1]:
-    st.metric("Net Profit", f"\u00a3{get(latest,'net_profit')/1e6:.2f}M", f"{profit_chg:+.0f}%")
-with cols[2]:
-    margin = get(latest, "net_profit") / get(latest, "turnover") * 100
-    prev_margin = get(prev, "net_profit") / get(prev, "turnover") * 100
-    st.metric("Net Margin", f"{margin:.1f}%", f"{margin - prev_margin:+.1f}pp")
-with cols[3]:
-    st.metric("Staff Costs", f"\u00a3{get(latest,'staff_costs')/1e6:.1f}M", f"{staff_chg:+.0f}%")
-with cols[4]:
-    st.metric("Dividends", f"\u00a3{get(latest,'dividends_paid')/1e3:.0f}K")
-with cols[5]:
-    st.metric("Net Assets", f"\u00a3{get(latest,'net_assets')/1e6:.1f}M")
+st.title(company_name)
+st.caption(
+    f"Company No. {company_number} | Incorporated {profile.get('date_of_creation', 'N/A')} | "
+    f"Data source: Companies House public filings"
+)
 
-st.caption(f"Year ending {year_label(latest)}. Change vs prior year.")
-st.markdown("")
-
-
-# ─────────────────────────────────────────────
-# CHART 1: Revenue breakdown — where the money goes
-# ─────────────────────────────────────────────
-st.subheader("Revenue Breakdown")
-
-turnover = get(latest, "turnover")
-staff = get(latest, "staff_costs")
-admin = get(latest, "admin_expenses")
-tax_paid = get(latest, "tax")
+turnover_latest = get(latest, "turnover")
+turnover_prev = get(prev, "turnover")
+profit_latest = get(latest, "net_profit")
+profit_prev = get(prev, "net_profit")
 dividends_latest = get(latest, "dividends_paid")
-other_costs = get(latest, "cost_of_sales") - staff
-retained = get(latest, "net_profit") - dividends_latest
+dividends_prev = get(prev, "dividends_paid")
+margin_latest = safe_pct(profit_latest, turnover_latest)
+margin_prev = safe_pct(profit_prev, turnover_prev)
 
-labels = ["Staff Costs", "Other Cost of Sales", "Administration", "Tax", "Dividends", "Retained Profit"]
-values = [staff, other_costs, admin, tax_paid, dividends_latest, retained]
-colors = [EMERALD, AMBER, SLATE, STONE, ROSE, VIOLET]
+story_payload = {
+    "company_name": company_name,
+    "latest_period": year_label(latest),
+    "previous_period": year_label(prev),
+    "revenue_latest_gbp": turnover_latest,
+    "revenue_change_pct": pct_change(turnover_latest, turnover_prev),
+    "profit_latest_gbp": profit_latest,
+    "profit_change_pct": pct_change(profit_latest, profit_prev),
+    "dividends_latest_gbp": dividends_latest,
+    "dividends_change_pct": pct_change(dividends_latest, dividends_prev),
+    "profit_margin_latest_pct": margin_latest,
+    "profit_margin_previous_pct": margin_prev,
+}
 
-fig_pie = go.Figure(go.Pie(
-    labels=labels,
-    values=values,
-    hole=0.45,
-    marker=dict(colors=colors),
-    textinfo="label+percent",
-    textposition="outside",
-    textfont=dict(size=12),
-    sort=False,
-))
-fig_pie.update_layout(
-    height=400,
-    margin=dict(t=10, b=10, l=10, r=10),
-    showlegend=False,
-    annotations=[dict(
-        text=f"<b>\u00a3{turnover/1e6:.1f}M</b><br>revenue",
-        x=0.5, y=0.5, font_size=15, showarrow=False,
-    )],
-)
+ai_story = None
+try:
+    ai_story = generate_llm_story(story_payload)
+except Exception:
+    ai_story = None
 
-col_pie, col_summary = st.columns([3, 2])
-with col_pie:
-    st.plotly_chart(fig_pie, use_container_width=True)
-with col_summary:
-    st.markdown(f"**{year_label(latest)}**")
-    for lbl, val, col in zip(labels, values, colors):
-        pct = val / turnover * 100
+st.subheader("In short")
+if ai_story:
+    st.markdown(f"**{ai_story.get('headline', '')}**")
+    for bullet in ai_story.get("bullets", []):
+        st.markdown(f"- {bullet}")
+    caution = ai_story.get("caution", "")
+    if caution:
+        st.caption(caution)
+else:
+    rev_chg = pct_change(turnover_latest, turnover_prev)
+    prof_chg = pct_change(profit_latest, profit_prev)
+    div_chg = pct_change(dividends_latest, dividends_prev)
+    if rev_chg is not None:
         st.markdown(
-            f"<span style='color:{col}; font-weight:600;'>\u25CF</span> "
-            f"{lbl}: \u00a3{val/1e6:.2f}M ({pct:.0f}%)",
-            unsafe_allow_html=True,
+            f"- In {year_label(latest)}, revenue was **{fmt_money(turnover_latest)}** "
+            f"({rev_chg:+.1f}% vs {year_label(prev)})."
         )
-    st.markdown("")
-    st.markdown(
-        f"Staff costs represent **{staff/turnover*100:.0f}%** of revenue. "
-        f"Shareholders received **\u00a3{dividends_latest/1e3:.0f}K** in dividends."
-    )
+    if prof_chg is not None and margin_latest is not None:
+        st.markdown(
+            f"- Net profit was **{fmt_money(profit_latest)}** "
+            f"({prof_chg:+.1f}% year-on-year), with margin at **{margin_latest:.1f}%**."
+        )
+    if div_chg is not None:
+        st.markdown(
+            f"- Money paid to shareholders (dividends) was **{fmt_money(dividends_latest)}** "
+            f"({div_chg:+.1f}% vs the prior year)."
+        )
+    st.caption("This summary is generated directly from filed figures.")
 
-
-# ─────────────────────────────────────────────
-# CHART 2: Revenue & Profit over time
-# ─────────────────────────────────────────────
 st.markdown("---")
-st.subheader("Revenue & Profitability")
+st.subheader("1) What changed this year?")
+st.markdown("These are the most important changes compared with the previous filing year.")
+rev_chg = pct_change(turnover_latest, turnover_prev)
+prof_chg = pct_change(profit_latest, profit_prev)
+div_chg = pct_change(dividends_latest, dividends_prev)
+margin_delta = (margin_latest - margin_prev) if margin_latest is not None and margin_prev is not None else None
 
-fig_rev = make_subplots(specs=[[{"secondary_y": True}]])
-
-fig_rev.add_trace(go.Bar(
-    name="Revenue",
-    x=FULL_LABELS,
-    y=[get(y, "turnover") for y in FULL_YEARS],
-    marker_color=BLUE,
-    opacity=0.8,
-), secondary_y=False)
-
-fig_rev.add_trace(go.Bar(
-    name="Net Profit",
-    x=FULL_LABELS,
-    y=[get(y, "net_profit") for y in FULL_YEARS],
-    marker_color=VIOLET,
-    opacity=0.8,
-), secondary_y=False)
-
-margins = [get(y, "net_profit") / get(y, "turnover") * 100 for y in FULL_YEARS]
-fig_rev.add_trace(go.Scatter(
-    name="Net Margin",
-    x=FULL_LABELS,
-    y=margins,
-    mode="lines+markers+text",
-    text=[f"{m:.1f}%" for m in margins],
-    textposition="top center",
-    textfont=dict(size=11),
-    line=dict(color=ROSE, width=2),
-    marker=dict(size=7),
-), secondary_y=True)
-
-fig_rev.update_layout(
-    barmode="group",
-    height=400,
-    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-    margin=dict(t=30, b=40),
-)
-fig_rev.update_yaxes(title_text="\u00a3", secondary_y=False)
-fig_rev.update_yaxes(title_text="Net Margin %", secondary_y=True, range=[0, 30])
-
-st.plotly_chart(fig_rev, use_container_width=True)
-
-
-# ─────────────────────────────────────────────
-# CHART 3: Cost structure — staff, dividends, director pay
-# ─────────────────────────────────────────────
-st.markdown("---")
-st.subheader("Cost Structure & Distributions")
-
-fig_cost = make_subplots(
-    rows=1, cols=2,
-    subplot_titles=("Staff Costs & Wages", "Shareholder Distributions"),
-    horizontal_spacing=0.12,
-)
-
-# Left: staff costs
-fig_cost.add_trace(go.Bar(
-    name="Total Staff Costs",
-    x=FULL_LABELS,
-    y=[get(y, "staff_costs") for y in FULL_YEARS],
-    marker_color=EMERALD,
-    text=[f"\u00a3{get(y,'staff_costs')/1e6:.1f}M" for y in FULL_YEARS],
-    textposition="outside",
-    textfont=dict(size=10),
-), row=1, col=1)
-
-fig_cost.add_trace(go.Bar(
-    name="Wages & Salaries",
-    x=FULL_LABELS,
-    y=[get(y, "wages") for y in FULL_YEARS],
-    marker_color=CYAN,
-    opacity=0.6,
-), row=1, col=1)
-
-# Right: dividends + director pay
-fig_cost.add_trace(go.Bar(
-    name="Dividends",
-    x=FULL_LABELS,
-    y=[get(y, "dividends_paid") for y in FULL_YEARS],
-    marker_color=ROSE,
-    text=[f"\u00a3{get(y,'dividends_paid')/1e3:.0f}K" for y in FULL_YEARS],
-    textposition="outside",
-    textfont=dict(size=10),
-), row=1, col=2)
-
-fig_cost.add_trace(go.Bar(
-    name="Director Remuneration",
-    x=FULL_LABELS,
-    y=[get(y, "director_remuneration") for y in FULL_YEARS],
-    marker_color=AMBER,
-    text=[f"\u00a3{get(y,'director_remuneration')/1e3:.0f}K" for y in FULL_YEARS],
-    textposition="outside",
-    textfont=dict(size=10),
-), row=1, col=2)
-
-fig_cost.update_layout(
-    barmode="group",
-    height=400,
-    legend=dict(orientation="h", yanchor="bottom", y=1.08, xanchor="center", x=0.5),
-    margin=dict(t=60, b=40),
-    showlegend=True,
-)
-fig_cost.update_yaxes(title_text="\u00a3", row=1, col=1)
-fig_cost.update_yaxes(title_text="\u00a3", row=1, col=2)
-
-st.plotly_chart(fig_cost, use_container_width=True)
-
-# Workforce metrics
 c1, c2, c3, c4 = st.columns(4)
 with c1:
-    st.metric("Avg Employees", f"{int(get(latest, 'avg_employees'))}")
+    st.metric(
+        "Money coming in (revenue)",
+        fmt_money(turnover_latest),
+        f"{rev_chg:+.1f}%" if rev_chg is not None else None,
+        help="Total money the company received from customers.",
+    )
 with c2:
-    avg_wage = get(latest, "wages") / get(latest, "avg_employees")
-    st.metric("Avg Wage", f"\u00a3{avg_wage:,.0f}/yr")
+    st.metric(
+        "Profit after tax",
+        fmt_money(profit_latest),
+        f"{prof_chg:+.1f}%" if prof_chg is not None else None,
+        help="Money left after wages, bills, and tax.",
+    )
 with c3:
-    staff_pct = get(latest, "staff_costs") / get(latest, "turnover") * 100
-    st.metric("Staff % of Revenue", f"{staff_pct:.0f}%")
+    st.metric(
+        "Profit from each £1",
+        f"{margin_latest:.1f}p" if margin_latest is not None else "N/A",
+        f"{margin_delta:+.1f}p" if margin_delta is not None else None,
+        help="How much of each £1 of revenue stays as profit.",
+    )
 with c4:
-    total_divs = sum(get(y, "dividends_paid") for y in ALL_YEARS)
-    st.metric("Total Dividends (all years)", f"\u00a3{total_divs/1e6:.1f}M")
+    st.metric(
+        "Paid to shareholders",
+        fmt_money(dividends_latest),
+        f"{div_chg:+.1f}%" if div_chg is not None else None,
+        help="Dividends are profits paid out to owners, rather than kept in the business.",
+    )
 
-
-# ─────────────────────────────────────────────
-# CHART 4: Balance sheet — asset growth
-# ─────────────────────────────────────────────
-st.markdown("---")
-st.subheader("Balance Sheet")
-
-fig_bs = make_subplots(specs=[[{"secondary_y": True}]])
-
-fig_bs.add_trace(go.Bar(
-    name="Fixed Assets",
-    x=ALL_LABELS,
-    y=[get(y, "fixed_assets") for y in ALL_YEARS],
-    marker_color=BLUE,
-    opacity=0.7,
-), secondary_y=False)
-
-fig_bs.add_trace(go.Bar(
-    name="Current Assets",
-    x=ALL_LABELS,
-    y=[get(y, "current_assets") for y in ALL_YEARS],
-    marker_color=CYAN,
-    opacity=0.7,
-), secondary_y=False)
-
-fig_bs.add_trace(go.Bar(
-    name="Creditors (< 1yr)",
-    x=ALL_LABELS,
-    y=[-get(y, "creditors_within_year") for y in ALL_YEARS],
-    marker_color=AMBER,
-    opacity=0.7,
-), secondary_y=False)
-
-fig_bs.add_trace(go.Scatter(
-    name="Net Assets",
-    x=ALL_LABELS,
-    y=[get(y, "net_assets") for y in ALL_YEARS],
-    mode="lines+markers",
-    line=dict(color=VIOLET, width=3),
-    marker=dict(size=8),
-), secondary_y=False)
-
-fig_bs.add_trace(go.Scatter(
-    name="Cash",
-    x=ALL_LABELS,
-    y=[get(y, "cash") for y in ALL_YEARS],
-    mode="lines+markers",
-    line=dict(color=EMERALD, width=2, dash="dash"),
-    marker=dict(size=6),
-), secondary_y=False)
-
-fig_bs.update_layout(
-    barmode="relative",
-    height=420,
-    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-    margin=dict(t=30, b=40),
+st.caption(
+    "Quick guide: revenue is customer money in, profit is what remains after costs, "
+    "profit per £1 is efficiency, and dividends are owner payouts."
 )
-fig_bs.update_yaxes(title_text="\u00a3")
 
-st.plotly_chart(fig_bs, use_container_width=True)
+counter_points = []
+if prof_chg is not None and margin_delta is not None and prof_chg > 0 and margin_delta < 0:
+    counter_points.append(
+        "Profit rose in cash terms, but profit from each £1 fell. This usually means costs rose faster than revenue."
+    )
+if rev_chg is not None and prof_chg is not None and rev_chg > 0 and prof_chg < 0:
+    counter_points.append(
+        "Revenue rose but profit fell. This can happen when wage, energy, rent, or financing costs rise."
+    )
+if div_chg is not None and prof_chg is not None and div_chg > prof_chg:
+    counter_points.append(
+        "Payouts to shareholders grew faster than profit in this year."
+    )
 
+if counter_points:
+    st.markdown("**Why this might feel surprising**")
+    for point in counter_points:
+        st.markdown(f"- {point}")
 
-# ─────────────────────────────────────────────
-# CHART 5: Employees & revenue per head
-# ─────────────────────────────────────────────
 st.markdown("---")
-st.subheader("Workforce & Productivity")
+st.subheader("2) Where each £1 went")
+st.markdown("This breaks the latest year into pence per £1 of revenue.")
 
-fig_emp = make_subplots(specs=[[{"secondary_y": True}]])
+staff = get(latest, "staff_costs")
+other_costs = max(get(latest, "cost_of_sales") - staff, 0)
+admin = get(latest, "admin_expenses")
+tax_paid = get(latest, "tax")
+retained = max(profit_latest - dividends_latest, 0)
 
-fig_emp.add_trace(go.Bar(
-    name="Employees",
-    x=ALL_LABELS,
-    y=[get(y, "avg_employees") for y in ALL_YEARS],
-    marker_color=BLUE,
-    opacity=0.6,
-), secondary_y=False)
+spend_parts = [
+    ("Staff", staff, "#10b981"),
+    ("Other direct costs", other_costs, "#f59e0b"),
+    ("Admin", admin, "#64748b"),
+    ("Tax", tax_paid, "#a8a29e"),
+    ("Dividends", dividends_latest, "#f43f5e"),
+    ("Retained in business", retained, "#8b5cf6"),
+]
+spend_df = pd.DataFrame(spend_parts, columns=["Part", "Amount", "Color"])
+spend_df["PerPound"] = spend_df["Amount"].apply(lambda v: (v / turnover_latest) if turnover_latest else 0)
+spend_df = spend_df.sort_values("PerPound", ascending=True)
 
-rev_per_head = []
-for y in ALL_YEARS:
-    t, e = get(y, "turnover"), get(y, "avg_employees")
-    rev_per_head.append(t / e if t and e else None)
-
-fig_emp.add_trace(go.Scatter(
-    name="Revenue per Employee",
-    x=ALL_LABELS,
-    y=rev_per_head,
-    mode="lines+markers+text",
-    text=[f"\u00a3{v/1e3:.0f}K" if v else "" for v in rev_per_head],
-    textposition="top center",
-    textfont=dict(size=11),
-    line=dict(color=ROSE, width=2),
-    marker=dict(size=7),
-), secondary_y=True)
-
-profit_per_head = []
-for y in ALL_YEARS:
-    p, e = get(y, "net_profit"), get(y, "avg_employees")
-    profit_per_head.append(p / e if p and e else None)
-
-fig_emp.add_trace(go.Scatter(
-    name="Profit per Employee",
-    x=ALL_LABELS,
-    y=profit_per_head,
-    mode="lines+markers+text",
-    text=[f"\u00a3{v/1e3:.0f}K" if v else "" for v in profit_per_head],
-    textposition="bottom center",
-    textfont=dict(size=11),
-    line=dict(color=VIOLET, width=2, dash="dash"),
-    marker=dict(size=7),
-), secondary_y=True)
-
-fig_emp.update_layout(
-    height=400,
-    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-    margin=dict(t=30, b=40),
+fig_breakdown = go.Figure(
+    go.Bar(
+        x=spend_df["PerPound"],
+        y=spend_df["Part"],
+        orientation="h",
+        marker_color=spend_df["Color"],
+        text=[f"{v*100:.1f}p" for v in spend_df["PerPound"]],
+        textposition="outside",
+    )
 )
-fig_emp.update_yaxes(title_text="Headcount", secondary_y=False)
-fig_emp.update_yaxes(title_text="\u00a3 per Employee", secondary_y=True)
+fig_breakdown.update_layout(
+    xaxis_title="Pence per £1 of revenue",
+    yaxis_title="",
+    height=380,
+    margin=dict(l=10, r=10, t=10, b=40),
+)
+st.plotly_chart(fig_breakdown, use_container_width=True)
+staff_pct = safe_pct(staff, turnover_latest)
+div_pct = safe_pct(dividends_latest, turnover_latest)
+st.caption(
+    f"Latest year: staff costs were {staff_pct:.1f}% of revenue; "
+    f"dividends were {div_pct:.1f}% of revenue."
+    if staff_pct is not None and div_pct is not None
+    else "Latest-year share breakdown from filed figures."
+)
+st.caption("Note: dividends are not an operating cost. They are profit distributed to owners.")
 
-st.plotly_chart(fig_emp, use_container_width=True)
-
-
-# ─────────────────────────────────────────────
-# KEY RATIOS TABLE
-# ─────────────────────────────────────────────
 st.markdown("---")
-st.subheader("Key Ratios")
+st.subheader("3) Trend over time")
+st.markdown("Revenue, profit and dividends side by side can show who benefited as the business grew.")
 
-ratio_rows = []
-for yr, lbl in zip(FULL_YEARS, FULL_LABELS):
-    d = financials[yr]
-    t = d.get("turnover", 0)
-    ratio_rows.append({
-        "Year": lbl,
-        "Gross Margin": f"{d.get('gross_profit',0)/t*100:.1f}%" if t else "",
-        "Net Margin": f"{d.get('net_profit',0)/t*100:.1f}%" if t else "",
-        "Staff / Revenue": f"{d.get('staff_costs',0)/t*100:.0f}%" if t else "",
-        "Dividends / Net Profit": (
-            f"{d.get('dividends_paid',0)/d['net_profit']*100:.0f}%"
-            if d.get("net_profit") else ""
-        ),
-        "Current Ratio": (
-            f"{d.get('current_assets',0)/d['creditors_within_year']:.1f}x"
-            if d.get("creditors_within_year") else ""
-        ),
-    })
+fig_trend = go.Figure()
+fig_trend.add_trace(
+    go.Bar(name="Revenue", x=FULL_LABELS, y=[get(y, "turnover") for y in FULL_YEARS], marker_color="#3b82f6")
+)
+fig_trend.add_trace(
+    go.Scatter(
+        name="Net profit",
+        x=FULL_LABELS,
+        y=[get(y, "net_profit") for y in FULL_YEARS],
+        mode="lines+markers",
+        line=dict(color="#8b5cf6", width=3),
+    )
+)
+fig_trend.add_trace(
+    go.Scatter(
+        name="Dividends",
+        x=FULL_LABELS,
+        y=[get(y, "dividends_paid") for y in FULL_YEARS],
+        mode="lines+markers",
+        line=dict(color="#f43f5e", width=3, dash="dot"),
+    )
+)
+fig_trend.update_layout(height=400, legend=dict(orientation="h", y=1.02, x=1, xanchor="right"))
+fig_trend.update_yaxes(title_text="£")
+st.plotly_chart(fig_trend, use_container_width=True)
 
-st.dataframe(pd.DataFrame(ratio_rows), use_container_width=True, hide_index=True)
-
-
-# ─────────────────────────────────────────────
-# FULL DATA TABLE
-# ─────────────────────────────────────────────
 st.markdown("---")
-with st.expander("Full financial data"):
+st.subheader("4) Staff costs, team size, and who benefited")
+st.markdown(
+    "This view compares staff spending and employee numbers with revenue, profit, and shareholder payouts over the same years."
+)
+
+series_years = FULL_YEARS
+series_labels = [year_label(y) for y in series_years]
+staff_cost_series = [get(y, "staff_costs", None) for y in series_years]
+employee_series = [get(y, "avg_employees", None) for y in series_years]
+revenue_series = [get(y, "turnover", None) for y in series_years]
+profit_series = [get(y, "net_profit", None) for y in series_years]
+dividend_series = [get(y, "dividends_paid", None) for y in series_years]
+
+view_mode = st.radio(
+    "How to view the comparison",
+    ["Indexed growth (first year = 100)", "Actual values"],
+    horizontal=True,
+)
+
+if view_mode == "Indexed growth (first year = 100)":
+    # Indexing makes different units comparable on one chart.
+    fig_staff = go.Figure()
+    fig_staff.add_trace(
+        go.Scatter(
+            name="Staff costs",
+            x=series_labels,
+            y=[((v / staff_cost_series[0]) * 100) if v and staff_cost_series[0] else None for v in staff_cost_series],
+            mode="lines+markers",
+            line=dict(color="#10b981", width=3),
+        )
+    )
+    fig_staff.add_trace(
+        go.Scatter(
+            name="Employees",
+            x=series_labels,
+            y=[((v / employee_series[0]) * 100) if v and employee_series[0] else None for v in employee_series],
+            mode="lines+markers",
+            line=dict(color="#14b8a6", width=3),
+        )
+    )
+    fig_staff.add_trace(
+        go.Scatter(
+            name="Revenue",
+            x=series_labels,
+            y=[((v / revenue_series[0]) * 100) if v and revenue_series[0] else None for v in revenue_series],
+            mode="lines+markers",
+            line=dict(color="#3b82f6", width=2),
+        )
+    )
+    fig_staff.add_trace(
+        go.Scatter(
+            name="Net profit",
+            x=series_labels,
+            y=[((v / profit_series[0]) * 100) if v and profit_series[0] else None for v in profit_series],
+            mode="lines+markers",
+            line=dict(color="#8b5cf6", width=2),
+        )
+    )
+    fig_staff.add_trace(
+        go.Scatter(
+            name="Dividends",
+            x=series_labels,
+            y=[((v / dividend_series[0]) * 100) if v and dividend_series[0] else None for v in dividend_series],
+            mode="lines+markers",
+            line=dict(color="#f43f5e", width=2, dash="dot"),
+        )
+    )
+    fig_staff.update_layout(
+        height=430,
+        yaxis_title="Index (first year = 100)",
+        legend=dict(orientation="h", y=1.02, x=1, xanchor="right"),
+    )
+    st.plotly_chart(fig_staff, use_container_width=True)
+else:
+    fig_staff = go.Figure()
+    fig_staff.add_trace(
+        go.Bar(
+            name="Staff costs",
+            x=series_labels,
+            y=staff_cost_series,
+            marker_color="#10b981",
+            opacity=0.8,
+        )
+    )
+    fig_staff.add_trace(
+        go.Scatter(
+            name="Revenue",
+            x=series_labels,
+            y=revenue_series,
+            mode="lines+markers",
+            line=dict(color="#3b82f6", width=3),
+        )
+    )
+    fig_staff.add_trace(
+        go.Scatter(
+            name="Net profit",
+            x=series_labels,
+            y=profit_series,
+            mode="lines+markers",
+            line=dict(color="#8b5cf6", width=2),
+        )
+    )
+    fig_staff.add_trace(
+        go.Scatter(
+            name="Dividends",
+            x=series_labels,
+            y=dividend_series,
+            mode="lines+markers",
+            line=dict(color="#f43f5e", width=2, dash="dot"),
+        )
+    )
+    fig_staff.add_trace(
+        go.Scatter(
+            name="Employees (right axis)",
+            x=series_labels,
+            y=employee_series,
+            mode="lines+markers",
+            line=dict(color="#14b8a6", width=3),
+            yaxis="y2",
+        )
+    )
+    fig_staff.update_layout(
+        height=430,
+        yaxis=dict(title="£"),
+        yaxis2=dict(title="Employees", overlaying="y", side="right"),
+        legend=dict(orientation="h", y=1.02, x=1, xanchor="right"),
+    )
+    st.plotly_chart(fig_staff, use_container_width=True)
+
+def first_last_change(values):
+    valid = [v for v in values if v not in (None, 0)]
+    if len(valid) < 2:
+        return None
+    return (valid[-1] - valid[0]) / valid[0] * 100
+
+
+staff_change = first_last_change(staff_cost_series)
+employees_change = first_last_change(employee_series)
+revenue_change = first_last_change(revenue_series)
+profit_change = first_last_change(profit_series)
+dividends_change = first_last_change(dividend_series)
+
+summary_points = []
+if staff_change is not None and employees_change is not None:
+    summary_points.append(
+        f"Staff costs changed **{staff_change:+.1f}%** while employee numbers changed **{employees_change:+.1f}%**."
+    )
+if revenue_change is not None and staff_change is not None:
+    summary_points.append(
+        f"Revenue changed **{revenue_change:+.1f}%** versus staff costs at **{staff_change:+.1f}%**."
+    )
+if profit_change is not None and dividends_change is not None:
+    summary_points.append(
+        f"Net profit changed **{profit_change:+.1f}%**, while dividends changed **{dividends_change:+.1f}%**."
+    )
+
+if summary_points:
+    st.markdown("**What this suggests from the filed data**")
+    for point in summary_points:
+        st.markdown(f"- {point}")
+
+with st.expander("Advanced details"):
+    st.markdown("These are the underlying figures used to build the story above.")
+
+    ratio_rows = []
+    for yr in FULL_YEARS:
+        turnover = get(yr, "turnover")
+        net_profit = get(yr, "net_profit")
+        dividends = get(yr, "dividends_paid")
+        profit_margin = safe_pct(net_profit, turnover)
+        staff_ratio = safe_pct(get(yr, "staff_costs"), turnover)
+        div_ratio = safe_pct(dividends, net_profit)
+        ratio_rows.append(
+            {
+                "Year": year_label(yr),
+                "Revenue": fmt_money(turnover),
+                "Net Profit": fmt_money(net_profit),
+                "Profit Margin": f"{profit_margin:.1f}%" if profit_margin is not None else "N/A",
+                "Staff / Revenue": f"{staff_ratio:.1f}%" if staff_ratio is not None else "N/A",
+                "Dividends / Profit": f"{div_ratio:.1f}%" if div_ratio is not None else "N/A",
+            }
+        )
+    st.dataframe(pd.DataFrame(ratio_rows), use_container_width=True, hide_index=True)
+
     fields = [
-        ("turnover", "Turnover"),
-        ("cost_of_sales", "Cost of Sales"),
-        ("gross_profit", "Gross Profit"),
-        ("admin_expenses", "Admin Expenses"),
-        ("operating_profit", "Operating Profit"),
-        ("profit_before_tax", "Profit Before Tax"),
+        ("turnover", "Revenue"),
+        ("cost_of_sales", "Cost of sales"),
+        ("gross_profit", "Gross profit"),
+        ("admin_expenses", "Admin expenses"),
         ("tax", "Tax"),
-        ("net_profit", "Net Profit"),
-        ("dividends_paid", "Dividends Paid"),
-        ("fixed_assets", "Fixed Assets"),
-        ("current_assets", "Current Assets"),
+        ("net_profit", "Net profit"),
+        ("dividends_paid", "Dividends paid"),
+        ("staff_costs", "Staff costs"),
+        ("wages", "Wages"),
+        ("avg_employees", "Average employees"),
+        ("fixed_assets", "Fixed assets"),
+        ("current_assets", "Current assets"),
         ("cash", "Cash"),
-        ("creditors_within_year", "Creditors (< 1yr)"),
-        ("net_assets", "Net Assets"),
-        ("staff_costs", "Staff Costs"),
-        ("wages", "Wages & Salaries"),
-        ("avg_employees", "Avg Employees"),
-        ("director_remuneration", "Director Remuneration"),
+        ("creditors_within_year", "Creditors <1 year"),
+        ("net_assets", "Net assets"),
     ]
-
     table = {}
-    for yr, lbl in zip(ALL_YEARS, ALL_LABELS):
+    for yr in ALL_YEARS:
         col = {}
         for key, label in fields:
             val = get(yr, key, None)
@@ -478,49 +537,45 @@ with st.expander("Full financial data"):
             elif key == "avg_employees":
                 col[label] = f"{int(val)}"
             else:
-                col[label] = f"\u00a3{val:,.0f}"
-        table[lbl] = col
+                col[label] = f"£{val:,.0f}"
+        table[year_label(yr)] = col
+    st.dataframe(pd.DataFrame(table), use_container_width=True)
 
-    st.dataframe(pd.DataFrame(table), use_container_width=True, height=680)
-
-
-# ─────────────────────────────────────────────
-# COMPANY INFO (collapsed)
-# ─────────────────────────────────────────────
-with st.expander("Company details & officers"):
+    st.markdown("**Company details**")
     addr = profile.get("registered_office_address", {})
-    address_parts = [addr.get("address_line_1", ""), addr.get("address_line_2", ""),
-                     addr.get("locality", ""), addr.get("postal_code", "")]
+    address_parts = [addr.get("address_line_1", ""), addr.get("address_line_2", ""), addr.get("locality", ""), addr.get("postal_code", "")]
+    st.markdown(f"- Status: {profile.get('company_status', '').title()}")
+    st.markdown(f"- Type: {profile.get('type', '').replace('-', ' ').title()}")
+    st.markdown(f"- Address: {', '.join(p for p in address_parts if p)}")
 
-    c1, c2 = st.columns(2)
-    with c1:
-        st.markdown(f"**Status:** {profile.get('company_status', '').title()}")
-        st.markdown(f"**Address:** {', '.join(p for p in address_parts if p)}")
-        st.markdown(f"**Incorporated:** {profile.get('date_of_creation', 'N/A')}")
-    with c2:
-        st.markdown(f"**Type:** {profile.get('type', '').replace('-', ' ').title()}")
-        st.markdown(f"**Has Charges:** {'Yes' if profile.get('has_charges') else 'No'}")
-
-    st.markdown("**Officers**")
     officer_rows = []
     for o in officers.get("items", []):
-        officer_rows.append({
-            "Name": o.get("name", ""),
-            "Role": o.get("officer_role", "").replace("-", " ").title(),
-            "Appointed": o.get("appointed_on", ""),
-            "Status": "Resigned" if o.get("resigned_on") else "Active",
-        })
-    st.dataframe(pd.DataFrame(officer_rows), use_container_width=True, hide_index=True)
+        officer_rows.append(
+            {
+                "Name": o.get("name", ""),
+                "Role": o.get("officer_role", "").replace("-", " ").title(),
+                "Appointed": o.get("appointed_on", ""),
+                "Status": "Resigned" if o.get("resigned_on") else "Active",
+            }
+        )
+    if officer_rows:
+        st.dataframe(pd.DataFrame(officer_rows), use_container_width=True, hide_index=True)
 
-    st.markdown("**Persons with Significant Control**")
     psc_rows = []
     for p in psc.get("items", []):
-        natures = p.get("natures_of_control", [])
-        psc_rows.append({
-            "Name": p.get("name", ""),
-            "Control": ", ".join(n.replace("-", " ") for n in natures),
-            "Status": "Ceased" if p.get("ceased_on") else "Active",
-        })
-    st.dataframe(pd.DataFrame(psc_rows), use_container_width=True, hide_index=True)
+        psc_rows.append(
+            {
+                "Name": p.get("name", ""),
+                "Control": ", ".join(n.replace("-", " ") for n in p.get("natures_of_control", [])),
+                "Status": "Ceased" if p.get("ceased_on") else "Active",
+            }
+        )
+    if psc_rows:
+        st.dataframe(pd.DataFrame(psc_rows), use_container_width=True, hide_index=True)
 
-st.caption("Source: Companies House public filings. Financial data extracted from iXBRL accounts.")
+with st.expander("Plain-English glossary"):
+    st.markdown("- **Revenue:** all money coming in from services.")
+    st.markdown("- **Net profit:** what is left after all costs and tax.")
+    st.markdown("- **Dividends:** profit paid out to shareholders.")
+    st.markdown("- **Net assets:** what the company owns minus what it owes.")
+    st.markdown("- **Profit from each £1:** how many pence of each pound stayed as profit.")
