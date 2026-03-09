@@ -1,0 +1,427 @@
+{
+  "profile": {
+    "accounts": {
+      "accounting_reference_date": {
+        "day": "30",
+        "month": "04"
+      },
+      "last_accounts": {
+        "made_up_to": "2025-04-30",
+        "period_end_on": "2025-04-30",
+        "period_start_on": "2024-05-01",
+        "type": "medium"
+      },
+      "next_accounts": {
+        "due_on": "2027-01-31",
+        "overdue": false,
+        "period_end_on": "2026-04-30",
+        "period_start_on": "2025-05-01"
+      },
+      "next_due": "2027-01-31",
+      "next_made_up_to": "2026-04-30",
+      "overdue": false
+    },
+    "can_file": true,
+    "company_name": "WEE CARE DAY NURSERIES LIMITED",
+    "company_number": "NI028756",
+    "company_status": "active",
+    "confirmation_statement": {
+      "last_made_up_to": "2025-08-27",
+      "next_due": "2026-09-10",
+      "next_made_up_to": "2026-08-27",
+      "overdue": false
+    },
+    "date_of_creation": "1994-09-08",
+    "etag": "a89f8ccd24464f6bc2c20b1d84067f1efe2356a2",
+    "has_been_liquidated": false,
+    "has_charges": false,
+    "has_insolvency_history": false,
+    "jurisdiction": "northern-ireland",
+    "last_full_members_list_date": "2015-08-31",
+    "links": {
+      "persons_with_significant_control": "/company/NI028756/persons-with-significant-control",
+      "self": "/company/NI028756",
+      "charges": "/company/NI028756/charges",
+      "filing_history": "/company/NI028756/filing-history",
+      "officers": "/company/NI028756/officers"
+    },
+    "registered_office_address": {
+      "address_line_1": "4-6 Chichester Park South",
+      "country": "Northern Ireland",
+      "locality": "Belfast",
+      "postal_code": "BT15 5DW"
+    },
+    "registered_office_is_in_dispute": false,
+    "sic_codes": [
+      "82990"
+    ],
+    "type": "ltd",
+    "undeliverable_registered_office_address": false,
+    "has_super_secure_pscs": false
+  },
+  "officers": {
+    "active_count": 3,
+    "etag": "1842d866b6bc654b73fcb0a1ce521b2d939d82d3",
+    "items": [
+      {
+        "etag": "1842d866b6bc654b73fcb0a1ce521b2d939d82d3",
+        "address": {
+          "address_line_1": "Chichester Park South",
+          "country": "Northern Ireland",
+          "locality": "Belfast",
+          "postal_code": "BT15 5DW",
+          "premises": "4-6"
+        },
+        "appointed_on": "2020-12-31",
+        "is_pre_1992_appointment": false,
+        "links": {
+          "self": "/company/NI028756/appointments/-ccKptYApnOQyGclCrUATUdemic",
+          "officer": {
+            "appointments": "/officers/gHej73dg9jaevGJFvuSzZdltgco/appointments"
+          }
+        },
+        "name": "DALGITY, Philip Gregory",
+        "officer_role": "secretary",
+        "person_number": "278906110001"
+      },
+      {
+        "etag": "e0dd1fcad26528dacdd0852adeb8385408533766",
+        "address": {
+          "address_line_1": "Tullyard Road",
+          "country": "Northern Ireland",
+          "locality": "Lisburn",
+          "postal_code": "BT27 5JN",
+          "premises": "40",
+          "region": "County Antrim"
+        },
+        "appointed_on": "1994-09-08",
+        "is_pre_1992_appointment": false,
+        "country_of_residence": "Northern Ireland",
+        "date_of_birth": {
+          "month": 10,
+          "year": 1956
+        },
+        "links": {
+          "self": "/company/NI028756/appointments/g9vGQZ4NjDnGhL558aYv9KFbt-E",
+          "officer": {
+            "appointments": "/officers/g9vGQZ4NjDnGhL558aYv9KFbt-E/appointments"
+          }
+        },
+        "name": "BUCHANAN B.D.S., Ian Dermot",
+        "nationality": "British",
+        "officer_role": "director",
+        "person_number": "145461700002",
+        "identity_verification_details": {
+          "appointment_verification_statement_due_on": "2026-09-10"
+        }
+      },
+      {
+        "etag": "4de267ad2d34638fe5c0df3cbe3564b41ac81779",
+        "address": {
+          "address_line_1": "Chichester Park South",
+          "country": "Northern Ireland",
+          "locality": "Belfast",
+          "postal_code": "BT15 5DW",
+          "premises": "4-6"
+        },
+        "appointed_on": "2020-12-31",
+        "is_pre_1992_appointment": false,
+        "country_of_residence": "Northern Ireland",
+        "date_of_birth": {
+          "month": 6,
+          "year": 1978
+        },
+        "links": {
+          "self": "/company/NI028756/appointments/XSeRRvreYLkLeg0jKhuOx1Wb3pE",
+          "officer": {
+            "appointments": "/officers/ZFRPgRHiWP6Hi2rl7zqRzMVVUwY/appointments"
+          }
+        },
+        "name": "DALGITY, Philip Gregory",
+        "nationality": "British",
+        "officer_role": "director",
+        "person_number": "209594350001",
+        "identity_verification_details": {
+          "appointment_verification_statement_due_on": "2026-09-10"
+        }
+      },
+      {
+        "etag": "1842d866b6bc654b73fcb0a1ce521b2d939d82d3",
+        "address": {
+          "address_line_1": "Edenderry Road",
+          "country": "Northern Ireland",
+          "locality": "Belfast",
+          "postal_code": "BT8 8LD",
+          "premises": "8"
+        },
+        "appointed_on": "1994-09-08",
+        "is_pre_1992_appointment": false,
+        "links": {
+          "self": "/company/NI028756/appointments/UgQxW9ubKJcUY-kpD4fvqEP7Y9U",
+          "officer": {
+            "appointments": "/officers/UgQxW9ubKJcUY-kpD4fvqEP7Y9U/appointments"
+          }
+        },
+        "name": "BUCHANAN, Mary Elizabeth",
+        "officer_role": "secretary",
+        "resigned_on": "2020-12-31",
+        "person_number": "145461680001"
+      },
+      {
+        "etag": "1842d866b6bc654b73fcb0a1ce521b2d939d82d3",
+        "address": {
+          "address_line_1": "Edenderry Road",
+          "country": "Northern Ireland",
+          "locality": "Belfast",
+          "postal_code": "BT8 8LD",
+          "premises": "8"
+        },
+        "appointed_on": "1994-09-08",
+        "is_pre_1992_appointment": false,
+        "country_of_residence": "Northern Ireland",
+        "date_of_birth": {
+          "month": 11,
+          "year": 1950
+        },
+        "links": {
+          "self": "/company/NI028756/appointments/SL9L8gwaAC4kjjZK_lE4ikwMqu8",
+          "officer": {
+            "appointments": "/officers/SL9L8gwaAC4kjjZK_lE4ikwMqu8/appointments"
+          }
+        },
+        "name": "BUCHANAN PHD, Mary Elizabeth",
+        "nationality": "British",
+        "officer_role": "director",
+        "resigned_on": "2020-12-31",
+        "person_number": "145461690002"
+      }
+    ],
+    "items_per_page": 35,
+    "kind": "officer-list",
+    "links": {
+      "self": "/company/NI028756/officers"
+    },
+    "resigned_count": 2,
+    "inactive_count": 0,
+    "start_index": 0,
+    "total_results": 5
+  },
+  "psc": {
+    "items_per_page": 25,
+    "items": [
+      {
+        "etag": "1c6639c0bb68418b167dbffdf070346195f0eb9f",
+        "notified_on": "2020-12-31",
+        "country_of_residence": "Northern Ireland",
+        "date_of_birth": {
+          "month": 6,
+          "year": 1978
+        },
+        "name": "Mr Philip Gregory Dalgity",
+        "name_elements": {
+          "title": "Mr",
+          "surname": "Dalgity",
+          "forename": "Philip",
+          "middle_name": "Gregory"
+        },
+        "links": {
+          "self": "/company/NI028756/persons-with-significant-control/individual/ayRfg660-tt_LX_r3owQ58hV0Xs"
+        },
+        "nationality": "British",
+        "identity_verification_details": {
+          "appointment_verification_statement_date": "2026-08-28",
+          "appointment_verification_statement_due_on": "2026-09-10"
+        },
+        "ceased": false,
+        "kind": "individual-person-with-significant-control",
+        "address": {
+          "address_line_1": "Chichester Park South",
+          "country": "Northern Ireland",
+          "locality": "Belfast",
+          "postal_code": "BT15 5DW",
+          "premises": "4-6"
+        },
+        "natures_of_control": [
+          "ownership-of-shares-25-to-50-percent"
+        ]
+      },
+      {
+        "etag": "d4fe66e3b50bd4219a2ef11b0411d15f3422ab0c",
+        "notified_on": "2016-08-31",
+        "ceased_on": "2020-12-31",
+        "country_of_residence": "Northern Ireland",
+        "date_of_birth": {
+          "month": 11,
+          "year": 1950
+        },
+        "name": "Mrs Mary Elizabeth Buchanan",
+        "name_elements": {
+          "title": "Mrs",
+          "surname": "Buchanan",
+          "forename": "Mary",
+          "middle_name": "Elizabeth"
+        },
+        "links": {
+          "self": "/company/NI028756/persons-with-significant-control/individual/BnICJm5ybXf3wi7MsTkIXyNZJq0"
+        },
+        "nationality": "British",
+        "ceased": true,
+        "kind": "individual-person-with-significant-control",
+        "address": {
+          "address_line_1": "Edenderry Road",
+          "country": "Northern Ireland",
+          "locality": "Belfast",
+          "postal_code": "BT8 8LD",
+          "premises": "8"
+        },
+        "natures_of_control": [
+          "ownership-of-shares-25-to-50-percent",
+          "voting-rights-25-to-50-percent",
+          "right-to-appoint-and-remove-directors"
+        ]
+      },
+      {
+        "etag": "9b14336ad2189c21a1f8577e40000df207555058",
+        "notified_on": "2016-08-31",
+        "country_of_residence": "Northern Ireland",
+        "date_of_birth": {
+          "month": 10,
+          "year": 1956
+        },
+        "name": "Mr Ian Dermot Buchanan",
+        "name_elements": {
+          "title": "Mr",
+          "surname": "Buchanan",
+          "forename": "Ian",
+          "middle_name": "Dermot"
+        },
+        "links": {
+          "self": "/company/NI028756/persons-with-significant-control/individual/wFU9ZbbTxzNV2NOfL3evVgl7b_Q"
+        },
+        "nationality": "British",
+        "identity_verification_details": {
+          "appointment_verification_statement_date": "2026-10-01",
+          "appointment_verification_statement_due_on": "2026-10-14"
+        },
+        "ceased": false,
+        "kind": "individual-person-with-significant-control",
+        "address": {
+          "address_line_1": "Tullyard Road",
+          "country": "Northern Ireland",
+          "locality": "Lisburn",
+          "postal_code": "BT27 5JN",
+          "premises": "40"
+        },
+        "natures_of_control": [
+          "ownership-of-shares-25-to-50-percent",
+          "voting-rights-25-to-50-percent",
+          "right-to-appoint-and-remove-directors"
+        ]
+      }
+    ],
+    "start_index": 0,
+    "total_results": 3,
+    "active_count": 2,
+    "ceased_count": 1,
+    "links": {
+      "self": "/company/NI028756/persons-with-significant-control"
+    }
+  },
+  "financials": {
+    "2017-04-30": {
+      "fixed_assets": 3233318.0,
+      "cash": 334813.0,
+      "current_assets": 557003.0,
+      "creditors_within_year": 994774.0,
+      "net_assets": 2400494.0,
+      "dividends_paid": 10000.0,
+      "avg_employees": 108.0
+    },
+    "2016-04-30": {
+      "fixed_assets": 3322840.0,
+      "cash": 163156.0,
+      "current_assets": 407164.0,
+      "creditors_within_year": 1386113.0,
+      "net_assets": 1856176.0,
+      "dividends_paid": 35000.0,
+      "avg_employees": 102.0
+    },
+    "2018-04-30": {
+      "fixed_assets": 3168099.0,
+      "cash": 627075.0,
+      "current_assets": 961964.0,
+      "creditors_within_year": 954271.0,
+      "net_assets": 2844272.0,
+      "avg_employees": 127.0
+    },
+    "2023-04-30": {
+      "avg_employees": 153.0,
+      "fixed_assets": 3988904.0,
+      "cash": 1853137.0,
+      "current_assets": 3592111.0,
+      "creditors_within_year": 1215099.0,
+      "net_profit": 1166140.0,
+      "dividends_paid": 650000.0,
+      "turnover": 5550423.0,
+      "cost_of_sales": 3624508.0,
+      "gross_profit": 1925915.0,
+      "admin_expenses": 864094.0,
+      "operating_profit": 1407130.0,
+      "profit_before_tax": 1407130.0,
+      "tax": 240990.0,
+      "net_assets": 6365916.0,
+      "wages": 2783338.0,
+      "staff_costs": 3246446.0,
+      "director_remuneration": 11700.0
+    },
+    "2022-04-30": {
+      "avg_employees": 158.0,
+      "fixed_assets": 2686872.0,
+      "cash": 585891.0,
+      "current_assets": 1800343.0,
+      "creditors_within_year": 467061.0,
+      "net_profit": 1140125.0,
+      "dividends_paid": 520000.0
+    },
+    "2024-04-30": {
+      "avg_employees": 153.0,
+      "turnover": 5642979.0,
+      "cost_of_sales": 3924679.0,
+      "gross_profit": 1718300.0,
+      "admin_expenses": 1021389.0,
+      "operating_profit": 1176110.0,
+      "profit_before_tax": 1240557.0,
+      "tax": 244598.0,
+      "net_profit": 995959.0,
+      "fixed_assets": 5347401.0,
+      "cash": 1411683.0,
+      "current_assets": 2429656.0,
+      "creditors_within_year": 888926.0,
+      "net_assets": 6849083.0,
+      "dividends_paid": 500000.0,
+      "wages": 3103121.0,
+      "staff_costs": 3522627.0,
+      "director_remuneration": 11700.0
+    },
+    "2025-04-30": {
+      "avg_employees": 178.0,
+      "turnover": 6713139.0,
+      "cost_of_sales": 4690472.0,
+      "gross_profit": 2022667.0,
+      "admin_expenses": 1176106.0,
+      "operating_profit": 1365101.0,
+      "profit_before_tax": 1414376.0,
+      "tax": 338836.0,
+      "net_profit": 1075540.0,
+      "fixed_assets": 5105302.0,
+      "cash": 1847085.0,
+      "current_assets": 2689572.0,
+      "creditors_within_year": 683851.0,
+      "net_assets": 7071374.0,
+      "dividends_paid": 800000.0,
+      "wages": 3771660.0,
+      "staff_costs": 4261558.0,
+      "director_remuneration": 43232.0
+    }
+  }
+}
